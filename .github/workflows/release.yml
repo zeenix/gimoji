@@ -98,7 +98,19 @@ jobs:
       - *toolchain
       - *release-plz-rev
       - *release-plz
+      # `gimoji-web` is outside the workspace, so release-plz leaves the version of `gimoji-core`
+      # in its lockfile alone, and CI, which builds it with `--locked`, would fail on the release
+      # PR. So bump the versions in the worktree first to update that lockfile, then restore
+      # everything else, so that release-plz sees the original versions and commits the
+      # lockfile along with its own changes.
+      - name: Update the lockfile of gimoji-web
+        run: |
+          release-plz update --no-changelog
+          if ! git diff --quiet -- crates/gimoji-core/Cargo.toml; then
+            (cd crates/gimoji-web && cargo update -p gimoji-core)
+          fi
+          git restore -- . ':(exclude)crates/gimoji-web/Cargo.lock'
       - name: Open the release PR
         env:
           GIT_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}
-        run: release-plz release-pr
+        run: release-plz release-pr --allow-dirty
